@@ -785,7 +785,7 @@ $('#upcoming').addEventListener('click',e=>{const b=e.target.closest('[data-up]'
 
 /* ---------- synchronisation en ligne (Supabase) ---------- */
 const TABLE='suivi_sport';
-const APP_VERSION='28/10 · v5';
+const APP_VERSION='08/12 · v6';
 const HP=new URLSearchParams(location.hash.slice(1)),QP=new URLSearchParams(location.search);
 let recovering=HP.get('type')==='recovery'||QP.get('reset')==='1';
 const linkError=HP.get('error_description')||QP.get('error_description')||HP.get('error_code')||'';
@@ -793,9 +793,12 @@ const sb=(window.supabase&&/^https:\/\//.test(SUPABASE_URL)&&SUPABASE_KEY.length
 let user=null,pushT=null,syncing=false,lastSync=null;
 function setStatus(st,txt){
   const b=$('#btn-account');b.dataset.st=st;b.querySelector('.txt').textContent=txt;
-  const el=$('#acc-status');if(el)el.textContent=st==='ok'&&lastSync?`Synchronisé à ${lastSync.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}.`:txt;
+  const el=$('#acc-status');if(el)el.textContent=st==='ok'&&lastSync?`Synchronisé à ${lastSync.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}.`:(txt==='Serveur injoignable'?SERVER_DOWN:txt);
 }
 function accMsg(t,err){const m=$('#acc-msg');m.hidden=!t;m.textContent=t||'';m.classList.toggle('err',!!err);}
+const SERVER_DOWN='Le serveur ne répond pas. Ta base Supabase est peut-être en pause : connecte-toi sur supabase.com, ouvre le projet et clique sur « Resume project ».';
+function netMsg(){return navigator.onLine===false?'Pas de connexion internet.':SERVER_DOWN;}
+function failStatus(){if(navigator.onLine===false)setStatus('err','Hors ligne');else setStatus('err','Serveur injoignable');}
 function frErr(e){const m=(e&&e.message)||String(e);
   if(/Invalid login/i.test(m))return 'E-mail ou mot de passe incorrect.';
   if(/not confirmed/i.test(m))return 'Ton e-mail n’est pas encore confirmé : clique sur le lien reçu par mail.';
@@ -803,13 +806,13 @@ function frErr(e){const m=(e&&e.message)||String(e);
   if(/Password should be/i.test(m))return 'Le mot de passe doit faire au moins 6 caractères.';
   if(/session missing|session_not_found|expired/i.test(m))return 'Le lien de réinitialisation a expiré ou a déjà servi. Redemande un e-mail avec « Mot de passe oublié ? ».';
   if(/different from the old|same_password/i.test(m))return 'Choisis un mot de passe différent de l’ancien.';
-  if(/Failed to fetch|NetworkError|network/i.test(m))return 'Pas de connexion internet.';
+  if(/Failed to fetch|NetworkError|network|Load failed/i.test(m))return netMsg();
   return m;}
 function schedulePush(){if(!sb||!user)return;clearTimeout(pushT);setStatus('sync','Synchro…');pushT=setTimeout(push,700);}
 async function push(){
   if(!sb||!user)return;clearTimeout(pushT);
   const {error}=await sb.from(TABLE).upsert({user_id:user.id,data:state,updated_at:new Date().toISOString()});
-  if(error){setStatus('err','Hors ligne');return false;}
+  if(error){failStatus();return false;}
   setDirty(false);lastSync=new Date();setStatus('ok','Synchronisé');return true;
 }
 async function pull(){
@@ -822,7 +825,7 @@ async function pull(){
     if(isDirty()&&lT>rT){await push();return;}
     if(rT!==lT||!isDirty()){state=remote;writeLocal();setDirty(false);renderAll();}
     lastSync=new Date();setStatus('ok','Synchronisé');
-  }catch(e){setStatus('err','Hors ligne');}
+  }catch(e){failStatus();}
   finally{syncing=false;}
 }
 function showAccount(){

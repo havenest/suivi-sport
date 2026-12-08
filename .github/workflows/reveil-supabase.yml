@@ -1,0 +1,26 @@
+# Interroge la base Supabase tous les 3 jours pour éviter qu'elle se mette en pause
+# (les projets gratuits sont mis en pause après environ 7 jours sans activité).
+name: Réveil Supabase
+
+on:
+  schedule:
+    - cron: "17 6 */3 * *"   # vers 7 h 17 (heure de Paris en hiver), un jour sur trois
+  workflow_dispatch:          # permet aussi de le lancer à la main depuis l'onglet Actions
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Requête vers la base
+        env:
+          SUPABASE_URL: https://uymdbcdnjalbsrjsnfum.supabase.co
+          SUPABASE_KEY: sb_publishable_WrFauq9-ZAKOCr7Jnb500g_2anfEIdB
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" \
+            "$SUPABASE_URL/rest/v1/suivi_sport?select=user_id&limit=1" \
+            -H "apikey: $SUPABASE_KEY")
+          echo "Réponse de Supabase : $code"
+          if [ "$code" != "200" ]; then
+            echo "::error::La base ne répond pas (code $code). Elle est peut-être déjà en pause : relance-la sur supabase.com (Resume project)."
+            exit 1
+          fi
