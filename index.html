@@ -371,7 +371,7 @@ const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
 const clone=o=>JSON.parse(JSON.stringify(o));
 
 function ex(name,s,r,w){return {name,sets:Array.from({length:s},()=>({reps:r,weight:w}))};}
-function defaultState(){return {version:1,goal:3,lastExport:null,sessions:[],weights:[],templates:[
+function defaultState(){return {version:1,packs:[],deleted:[],goal:3,lastExport:null,sessions:[],weights:[],templates:[
   {id:uid(),name:'Haut du corps',type:'muscu',duration:60,exercises:[ex('Développé couché',3,10,40),ex('Tirage vertical',3,10,45),ex('Développé militaire',3,10,20),ex('Rowing haltère',3,12,16),ex('Curl biceps',3,12,10)],cardio:[]},
   {id:uid(),name:'Bas du corps',type:'muscu',duration:60,exercises:[ex('Presse à cuisses',4,10,80),ex('Squat',3,10,40),ex('Leg curl',3,12,30),ex('Leg extension',3,12,30),ex('Mollets',3,15,40)],cardio:[]},
   {id:uid(),name:'Cardio 30 min',type:'cardio',duration:30,exercises:[],cardio:[{machine:'Tapis de course',minutes:20,distance:2.5,calories:''},{machine:'Vélo elliptique',minutes:10,distance:'',calories:''}]},
@@ -381,7 +381,7 @@ function normalize(s){
   const d=defaultState();
   if(!s||typeof s!=='object')return d;
   const fixItem=o=>({...o,exercises:Array.isArray(o.exercises)?o.exercises.map(e=>({name:e.name||'',sets:Array.isArray(e.sets)?e.sets:[]})):[],cardio:Array.isArray(o.cardio)?o.cardio:[],type:TYPES[o.type]?o.type:'muscu'});
-  return {version:1,updatedAt:s.updatedAt||null,goal:Number(s.goal)>0?Number(s.goal):3,lastExport:s.lastExport||null,
+  return {version:1,updatedAt:s.updatedAt||null,packs:Array.isArray(s.packs)?s.packs:[],deleted:Array.isArray(s.deleted)?s.deleted:[],goal:Number(s.goal)>0?Number(s.goal):3,lastExport:s.lastExport||null,
     sessions:Array.isArray(s.sessions)?s.sessions.filter(x=>x&&x.date).map(o=>({id:o.id||uid(),feeling:0,notes:'',duration:0,...fixItem(o)})):[],
     weights:Array.isArray(s.weights)?s.weights.filter(w=>w&&w.date&&w.kg).map(w=>({id:w.id||uid(),date:w.date,kg:num(w.kg)})):[],
     templates:Array.isArray(s.templates)?s.templates.map(o=>({id:o.id||uid(),name:o.name||'Programme',duration:o.duration||0,...fixItem(o)})):d.templates};
@@ -609,7 +609,7 @@ function disarm(){delArmed=false;clearTimeout(delTimer);const b=$('#editor-delet
 $('#editor-delete').onclick=()=>{
   if(!delArmed){delArmed=true;const b=$('#editor-delete');b.classList.add('armed');b.textContent='Confirmer la suppression';delTimer=setTimeout(disarm,3500);return;}
   const arr=draftMode==='template'?state.templates:state.sessions;
-  const i=arr.findIndex(x=>x.id===draft.id);if(i>=0)arr.splice(i,1);
+  const i=arr.findIndex(x=>x.id===draft.id);if(i>=0)arr.splice(i,1);if(draft.id)state.deleted.push(draft.id);
   save();closeDlg('#m-editor');renderAll();toast('Supprimé');
 };
 $('#editor-save').onclick=()=>{
@@ -698,7 +698,7 @@ $('#w-form').onsubmit=e=>{
   const ex=state.weights.find(w=>w.date===date);if(ex)ex.kg=kg;else state.weights.push({id:uid(),date,kg});
   save();$('#w-kg').value='';renderWeight();toast('Poids enregistré');
 };
-$('#w-list').addEventListener('click',e=>{const b=e.target.closest('[data-delw]');if(!b)return;state.weights=state.weights.filter(w=>w.id!==b.dataset.delw);save();renderWeight();});
+$('#w-list').addEventListener('click',e=>{const b=e.target.closest('[data-delw]');if(!b)return;state.weights=state.weights.filter(w=>w.id!==b.dataset.delw);state.deleted.push(b.dataset.delw);save();renderWeight();});
 
 /* ---------- programmes ---------- */
 function renderTemplates(){
@@ -783,9 +783,61 @@ function renderBanner(){
 $('#quote-next').onclick=()=>{qIdx=(qIdx+1)%QUOTES.length;renderBanner();};
 $('#upcoming').addEventListener('click',e=>{const b=e.target.closest('[data-up]');if(!b)return;const s=state.sessions.find(x=>x.id===b.dataset.up);if(s)openEditor(s);});
 
+/* ---------- programmes ajoutés par mise à jour (une seule fois par compte) ---------- */
+function sets(warm,n,reps,w){const a=[];if(warm!=null)a.push({reps:12,weight:warm});for(let i=0;i<n;i++)a.push({reps,weight:w});return a;}
+const PACKS=[{id:'fullbody-ab-2026-12',templates:[
+  {name:'Séance A',type:'mixte',duration:60,exercises:[
+    {name:'Presse à cuisses',sets:sets(80,3,12,120)},
+    {name:'Développé couché',sets:sets(30,3,10,40)},
+    {name:'Tirage vertical',sets:sets('',3,12,'')},
+    {name:'Leg curl',sets:sets('',3,12,'')},
+    {name:'Gainage (secondes)',sets:sets(null,2,45,'')}],
+   cardio:[{machine:'Tapis de course (marche inclinée)',minutes:20,distance:'',calories:''}]},
+  {name:'Séance B',type:'mixte',duration:60,exercises:[
+    {name:'Hip thrust',sets:sets('',3,12,'')},
+    {name:'Tirage horizontal',sets:sets(32,3,12,36)},
+    {name:'Dips assistés',sets:sets(56,3,12,59)},
+    {name:'Leg extension',sets:sets('',3,12,'')},
+    {name:'Curl biceps',sets:sets(null,2,12,32)},
+    {name:'Extension triceps',sets:sets(null,2,12,16)}],
+   cardio:[{machine:'Vélo elliptique',minutes:20,distance:'',calories:''}]},
+  {name:'Séance express 30 min',type:'mixte',duration:30,exercises:[
+    {name:'Presse à cuisses',sets:sets(null,2,12,120)},
+    {name:'Développé couché',sets:sets(null,2,10,40)},
+    {name:'Tirage horizontal',sets:sets(null,2,12,36)}],
+   cardio:[{machine:'Tapis de course (marche inclinée)',minutes:10,distance:'',calories:''}]}
+]}];
+function applyPacks(){
+  let added=0,changed=false;
+  for(const pk of PACKS){
+    if(state.packs.includes(pk.id))continue;
+    changed=true;
+    for(const t of pk.templates){
+      if(state.templates.some(x=>x.name.trim().toLowerCase()===t.name.toLowerCase()))continue;
+      state.templates.push({id:uid(),...clone(t)});added++;
+    }
+    state.packs.push(pk.id);
+  }
+  if(!changed)return false;
+  save();
+  if(added){renderAll();toast(`${added} nouveaux programmes ajoutés`);}
+  return added>0;
+}
+
+function mergeStates(local,remote){
+  const del=new Set([...local.deleted,...remote.deleted]);
+  const m=(a,b)=>{const map=new Map();for(const x of b)map.set(x.id,x);for(const x of a)map.set(x.id,x);return [...map.values()].filter(x=>!del.has(x.id));};
+  const rIds=new Set(remote.templates.map(t=>t.id)),rNames=new Set(remote.templates.map(t=>t.name.trim().toLowerCase()));
+  const defNames=new Set(['haut du corps','bas du corps','cardio 30 min','full body + cardio']);
+  const lTpl=local.templates.filter(t=>rIds.has(t.id)||(!rNames.has(t.name.trim().toLowerCase())&&!defNames.has(t.name.trim().toLowerCase())));
+  return {...remote,goal:local.goal,lastExport:local.lastExport||remote.lastExport,
+    sessions:m(local.sessions,remote.sessions),weights:m(local.weights,remote.weights),templates:m(lTpl,remote.templates),
+    packs:[...new Set([...local.packs,...remote.packs])],deleted:[...del],updatedAt:new Date().toISOString()};
+}
+
 /* ---------- synchronisation en ligne (Supabase) ---------- */
 const TABLE='suivi_sport';
-const APP_VERSION='08/12 · v6';
+const APP_VERSION='09/12 · v7';
 const HP=new URLSearchParams(location.hash.slice(1)),QP=new URLSearchParams(location.search);
 let recovering=HP.get('type')==='recovery'||QP.get('reset')==='1';
 const linkError=HP.get('error_description')||QP.get('error_description')||HP.get('error_code')||'';
@@ -820,10 +872,13 @@ async function pull(){
   try{
     const {data,error}=await sb.from(TABLE).select('data').eq('user_id',user.id).maybeSingle();
     if(error)throw error;
-    if(!data){await push();return;} /* première connexion : on envoie les données de cet appareil */
-    const remote=normalize(data.data),rT=data.data.updatedAt||'',lT=state.updatedAt||'';
-    if(isDirty()&&lT>rT){await push();return;}
-    if(rT!==lT||!isDirty()){state=remote;writeLocal();setDirty(false);renderAll();}
+    if(!data){applyPacks();await push();return;} /* première connexion : on envoie les données de cet appareil */
+    const remote=normalize(data.data);
+    if(isDirty()){ /* modifications locales pas encore envoyées : on fusionne, on n'écrase jamais */
+      state=mergeStates(state,remote);writeLocal();renderAll();applyPacks();await push();return;
+    }
+    state=remote;writeLocal();setDirty(false);renderAll();
+    applyPacks();
     lastSync=new Date();setStatus('ok','Synchronisé');
   }catch(e){failStatus();}
   finally{syncing=false;}
@@ -884,6 +939,7 @@ if(sb){
 }
 
 /* ---------- init ---------- */
+if(!sb)applyPacks();
 function renderAll(){
   refreshDatalists();
   renderBanner();
